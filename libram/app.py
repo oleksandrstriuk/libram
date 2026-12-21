@@ -9,7 +9,7 @@ import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import font as tkfont
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from . import crypto
 from .storage import NoteStore, NotesDirError
@@ -53,86 +53,6 @@ def _autolock_minutes_from_env() -> float:
     except ValueError:
         return 5.0
 
-# Palette: plain white and near-black with hairline borders, no accent colour
-# (modelled on the Ollama docs). Contrast (WCAG): INK on BG 17:1, MUTED on BG 7.8:1.
-BG = "#ffffff"
-PANEL = "#f5f5f5"     # empty-editor panel, hover
-INK = "#171717"
-MUTED = "#525252"
-LINE = "#e5e5e5"      # hairlines: dividers, editor border
-FIELD = "#bdbdbd"     # borders of inputs and buttons
-SELECT = "#ebebeb"    # selected row, text selection
-PRIMARY = "#171717"
-PRIMARY_HOVER = "#404040"
-PRIMARY_DOWN = "#000000"
-DANGER = "#b3261e"
-
-# Standard fonts per platform (first installed one wins), so the look carries over
-# when Libram runs on Linux or macOS.
-_SANS_CHOICES = ("Segoe UI", "Ubuntu", "SF Pro Text", "Helvetica Neue", "Cantarell", "Noto Sans", "DejaVu Sans")
-_MONO_CHOICES = ("Consolas", "Ubuntu Mono", "Menlo", "Cascadia Mono", "Noto Sans Mono", "DejaVu Sans Mono")
-SANS = "TkDefaultFont"
-MONO = "TkFixedFont"
-
-
-def _pick_font(choices, fallback):
-    have = {f.lower() for f in tkfont.families()}
-    return next((c for c in choices if c.lower() in have), fallback)
-
-
-def apply_theme(root: tk.Misc) -> None:
-    """Apply the Libram look to ttk and the classic tk widgets."""
-    global SANS, MONO
-    SANS = _pick_font(_SANS_CHOICES, tkfont.nametofont("TkDefaultFont").actual("family"))
-    MONO = _pick_font(_MONO_CHOICES, tkfont.nametofont("TkFixedFont").actual("family"))
-    root.configure(background=BG)
-    base = tkfont.nametofont("TkDefaultFont")
-    base.configure(family=SANS, size=10, weight="normal")
-    tkfont.nametofont("TkTextFont").configure(family=SANS, size=10, weight="normal")
-    tkfont.nametofont("TkFixedFont").configure(family=MONO, weight="normal")
-    st = ttk.Style(root)
-    st.theme_use("clam")  # the only built-in theme that honours custom colours everywhere
-    st.configure(".", background=BG, foreground=INK, font=base, bordercolor=LINE,
-                 lightcolor=BG, darkcolor=BG, focuscolor=BG, troughcolor=BG)
-    st.configure("TFrame", background=BG)
-    st.configure("TLabel", background=BG, foreground=INK)
-    st.configure("Heading.TLabel", font=(SANS, 14), foreground=INK)
-    st.configure("Muted.TLabel", foreground=MUTED, font=(SANS, 10))
-    st.configure("Danger.TLabel", foreground=DANGER)
-    st.configure("Status.TLabel", foreground=MUTED, font=(SANS, 10))
-    st.configure("TButton", background=BG, foreground=INK, bordercolor=FIELD,
-                 lightcolor=BG, darkcolor=BG, padding=(18, 7), relief="solid", borderwidth=1)
-    st.map("TButton", background=[("active", PANEL), ("pressed", SELECT)],
-           lightcolor=[("active", PANEL), ("pressed", SELECT)],
-           darkcolor=[("active", PANEL), ("pressed", SELECT)],
-           bordercolor=[("focus", INK)])
-    st.configure("Accent.TButton", background=PRIMARY, foreground="#ffffff", bordercolor=PRIMARY,
-                 lightcolor=PRIMARY, darkcolor=PRIMARY)
-    st.map("Accent.TButton", background=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
-           bordercolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
-           lightcolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
-           darkcolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)])
-    st.configure("TEntry", fieldbackground=BG, foreground=INK, bordercolor=FIELD,
-                 lightcolor=FIELD, darkcolor=FIELD, insertcolor=INK, padding=6)
-    st.map("TEntry", bordercolor=[("focus", INK)], lightcolor=[("focus", INK)],
-           darkcolor=[("focus", INK)])
-    st.configure("TPanedwindow", background=BG)
-    st.configure("Sash", sashthickness=1, background=LINE)
-    st.configure("Vertical.TScrollbar", background=LINE, troughcolor=BG, bordercolor=BG,
-                 lightcolor=LINE, darkcolor=LINE, arrowcolor=MUTED, relief="flat")
-    st.map("Vertical.TScrollbar", background=[("active", FIELD)])
-    # Classic tk widgets (menus stay native on Windows).
-    root.option_add("*Listbox.background", BG)
-    root.option_add("*Listbox.foreground", INK)
-    root.option_add("*Listbox.selectBackground", SELECT)
-    root.option_add("*Listbox.selectForeground", INK)
-    root.option_add("*Listbox.highlightThickness", 1)
-    root.option_add("*Listbox.highlightBackground", LINE)
-    root.option_add("*Listbox.highlightColor", INK)
-    root.option_add("*Listbox.borderWidth", 0)
-    root.option_add("*Listbox.relief", "flat")
-    root.option_add("*Listbox.font", (SANS, 11))
-
 
 def center_on_parent(win: tk.Toplevel, parent: tk.Misc) -> None:
     """Place a (still hidden) dialog in the middle of its parent window.
@@ -153,68 +73,55 @@ def center_on_parent(win: tk.Toplevel, parent: tk.Misc) -> None:
         y = parent.winfo_rooty() + (parent.winfo_height() - h) // 2
     else:
         x, y = (sw - w) // 2, (sh - h) // 2
-    x = max(0, min(x, sw - w))
-    y = max(0, min(y, sh - h))
-    win.geometry(f"+{x}+{y}")
+    win.geometry(f"+{max(0, min(x, sw - w))}+{max(0, min(y, sh - h))}")
 
 
-class _Dialog(tk.Toplevel):
-    """Modal dialog base: themed, built hidden, centred on the parent, then shown."""
-
-    def __init__(self, parent, title):
-        super().__init__(parent, background=BG)
-        self.withdraw()
-        self.transient(parent)
-        self.title(title)
-        self._parent = parent
-
-    def _show_modal(self, focus=None):
-        center_on_parent(self, self._parent)
-        self.deiconify()
-        self.wait_visibility()
-        self.grab_set()
-        (focus or self).focus_set()
-        self._parent.wait_window(self)
-
-
-class PasswordDialog(_Dialog):
+class PasswordDialog(tk.Toplevel):
     """Modal password prompt. Input is masked; optional confirmation field."""
 
     def __init__(self, parent, title, prompt, confirm=False, warning=None, min_length=0):
-        super().__init__(parent, title)
+        super().__init__(parent)
+        self.withdraw()  # built hidden, centred, then shown
+        self.transient(parent)
+        self.title(title)
         self.resizable(False, False)
         self.result: str | None = None
         self._confirm = confirm
         self._min_length = min_length
 
-        frm = ttk.Frame(self, padding=20)
+        frm = ttk.Frame(self, padding=14)
         frm.pack(fill="both", expand=True)
-        ttk.Label(frm, text=prompt, wraplength=380, style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
+        ttk.Label(frm, text=prompt, wraplength=380).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
-        ttk.Label(frm, text="Password").grid(row=1, column=0, sticky="w", pady=4, padx=(0, 12))
+        ttk.Label(frm, text="Password:").grid(row=1, column=0, sticky="w", pady=3)
         self.e1 = ttk.Entry(frm, show="\u2022", width=34)
-        self.e1.grid(row=1, column=1, sticky="ew", pady=4)
+        self.e1.grid(row=1, column=1, sticky="ew", pady=3)
         self.e2 = None
         if confirm:
-            ttk.Label(frm, text="Confirm").grid(row=2, column=0, sticky="w", pady=4, padx=(0, 12))
+            ttk.Label(frm, text="Confirm:").grid(row=2, column=0, sticky="w", pady=3)
             self.e2 = ttk.Entry(frm, show="\u2022", width=34)
-            self.e2.grid(row=2, column=1, sticky="ew", pady=4)
+            self.e2.grid(row=2, column=1, sticky="ew", pady=3)
         if warning:
-            ttk.Label(frm, text=warning, style="Muted.TLabel", wraplength=380).grid(
-                row=3, column=0, columnspan=2, sticky="w", pady=(10, 0)
+            ttk.Label(frm, text=warning, foreground="#b00020", wraplength=380).grid(
+                row=3, column=0, columnspan=2, sticky="w", pady=(8, 0)
             )
-        self.err = ttk.Label(frm, text="", style="Danger.TLabel", wraplength=380)
+        self.err = ttk.Label(frm, text="", foreground="#b00020", wraplength=380)
         self.err.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         btns = ttk.Frame(frm)
-        btns.grid(row=5, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        btns.grid(row=5, column=0, columnspan=2, sticky="e", pady=(10, 0))
         ttk.Button(btns, text="Cancel", command=self._cancel).pack(side="right")
-        ttk.Button(btns, text="OK", style="Accent.TButton", command=self._ok).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="OK", command=self._ok).pack(side="right", padx=(0, 6))
 
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self._cancel())
         self.protocol("WM_DELETE_WINDOW", self._cancel)
-        self._show_modal(self.e1)
+        self.e1.focus_set()
+        center_on_parent(self, parent)
+        self.deiconify()
+        self.wait_visibility()
+        self.grab_set()
+        parent.wait_window(self)
 
     def _clear(self):
         self.e1.delete(0, "end")
@@ -243,19 +150,22 @@ class PasswordDialog(_Dialog):
         self.destroy()
 
 
-class OpenDialog(_Dialog):
+class OpenDialog(tk.Toplevel):
     """Modal list of note titles. Returns the chosen note id."""
 
     def __init__(self, parent, notes):
-        super().__init__(parent, "Open note")
+        super().__init__(parent)
+        self.withdraw()  # built hidden, centred, then shown
+        self.transient(parent)
+        self.title("Open note")
         self.result: str | None = None
         self._notes = notes
 
-        frm = ttk.Frame(self, padding=20)
+        frm = ttk.Frame(self, padding=12)
         frm.pack(fill="both", expand=True)
-        ttk.Label(frm, text="Choose a note", style="Heading.TLabel").pack(anchor="w")
-        self.lb = tk.Listbox(frm, width=48, height=14, activestyle="none")
-        self.lb.pack(fill="both", expand=True, pady=(10, 12))
+        ttk.Label(frm, text="Choose a note:").pack(anchor="w")
+        self.lb = tk.Listbox(frm, width=48, height=14, activestyle="dotbox")
+        self.lb.pack(fill="both", expand=True, pady=6)
         for n in notes:
             self.lb.insert("end", n.title or "(untitled)")
         if notes:
@@ -263,43 +173,21 @@ class OpenDialog(_Dialog):
         btns = ttk.Frame(frm)
         btns.pack(anchor="e")
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
-        ttk.Button(btns, text="Open", style="Accent.TButton", command=self._ok).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="Open", command=self._ok).pack(side="right", padx=(0, 6))
         self.lb.bind("<Double-Button-1>", lambda e: self._ok())
         self.bind("<Return>", lambda e: self._ok())
         self.bind("<Escape>", lambda e: self.destroy())
-        self._show_modal(self.lb)
+        self.lb.focus_set()
+        center_on_parent(self, parent)
+        self.deiconify()
+        self.wait_visibility()
+        self.grab_set()
+        parent.wait_window(self)
 
     def _ok(self):
         sel = self.lb.curselection()
         if sel:
             self.result = self._notes[sel[0]].note_id
-        self.destroy()
-
-
-class StringDialog(_Dialog):
-    """Modal single-line text prompt (replaces simpledialog so it can be centred)."""
-
-    def __init__(self, parent, title, prompt, initial=""):
-        super().__init__(parent, title)
-        self.resizable(False, False)
-        self.result: str | None = None
-        frm = ttk.Frame(self, padding=20)
-        frm.pack(fill="both", expand=True)
-        ttk.Label(frm, text=prompt, style="Heading.TLabel", wraplength=380).pack(anchor="w", pady=(0, 12))
-        self.entry = ttk.Entry(frm, width=44)
-        self.entry.insert(0, initial)
-        self.entry.select_range(0, "end")
-        self.entry.pack(fill="x")
-        btns = ttk.Frame(frm)
-        btns.pack(anchor="e", pady=(14, 0))
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side="right")
-        ttk.Button(btns, text="OK", style="Accent.TButton", command=self._ok).pack(side="right", padx=(0, 8))
-        self.bind("<Return>", lambda e: self._ok())
-        self.bind("<Escape>", lambda e: self.destroy())
-        self._show_modal(self.entry)
-
-    def _ok(self):
-        self.result = self.entry.get()
         self.destroy()
 
 
@@ -328,7 +216,6 @@ class LibramApp:
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
-        apply_theme(self.root)
         self.root.title(APP_NAME)
         self.root.geometry("900x600")
         self.root.minsize(500, 300)
@@ -356,31 +243,24 @@ class LibramApp:
         menubar.add_cascade(label="Help", menu=m_help)
         self.root.config(menu=menubar)
 
-        # Packed first so a tall editor can never push the status bar off-screen.
-        self.status = ttk.Label(self.root, text="", anchor="w", padding=(16, 6), style="Status.TLabel")
-        self.status.pack(fill="x", side="bottom")
-        tk.Frame(self.root, height=1, background=LINE).pack(fill="x", side="bottom")
-
         paned = ttk.PanedWindow(self.root, orient="horizontal")
         paned.pack(fill="both", expand=True)
 
-        left = ttk.Frame(paned, padding=(16, 16, 12, 12))
-        ttk.Label(left, text="Notes", style="Heading.TLabel").pack(anchor="w")
-        ttk.Label(left, text="Titles are not encrypted", style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
-        self.listbox = tk.Listbox(left, width=22, activestyle="none", exportselection=False, highlightthickness=0)
-        self.listbox.pack(fill="both", expand=True)
+        left = ttk.Frame(paned, padding=(6, 6, 0, 6))
+        ttk.Label(left, text="Notes (titles are not encrypted)").pack(anchor="w")
+        self.listbox = tk.Listbox(left, width=28, activestyle="dotbox", exportselection=False)
+        self.listbox.pack(fill="both", expand=True, pady=(4, 0))
         self.listbox.bind("<Double-Button-1>", lambda e: self.open_selected())
         self.listbox.bind("<Return>", lambda e: self.open_selected())
         paned.add(left, weight=1)
 
-        right = ttk.Frame(paned, padding=(8, 16, 16, 12))
-        editor_font = (MONO, 12 if MONO == "Ubuntu Mono" else 11)
-        self.text = tk.Text(
-            right, wrap="word", undo=True, font=editor_font, background=BG, foreground=INK,
-            insertbackground=INK, selectbackground=SELECT, selectforeground=INK,
-            relief="flat", borderwidth=0, highlightthickness=1, highlightbackground=LINE,
-            highlightcolor=INK, padx=16, pady=14, spacing2=3, height=10, width=40,
-        )
+        right = ttk.Frame(paned, padding=6)
+        if IS_WINDOWS:
+            editor_font = ("Consolas", 11)
+        else:
+            editor_font = tkfont.nametofont("TkFixedFont").copy()
+            editor_font.configure(size=11)
+        self.text = tk.Text(right, wrap="word", undo=True, font=editor_font)
         sb = ttk.Scrollbar(right, orient="vertical", command=self.text.yview)
         self.text.config(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y")
@@ -388,6 +268,8 @@ class LibramApp:
         self.text.bind("<<Modified>>", lambda e: self._update_title())
         paned.add(right, weight=4)
 
+        self.status = ttk.Label(self.root, text="", anchor="w", padding=(6, 2))
+        self.status.pack(fill="x", side="bottom")
 
     def _bind_shortcuts(self):
         shortcuts = {
@@ -409,7 +291,7 @@ class LibramApp:
 
     def _set_editor_enabled(self, enabled: bool):
         if enabled:
-            self.text.config(state="normal", background=BG, foreground=INK)
+            self.text.config(state="normal", background="white")
         else:
             self.text.config(state="normal")
             self.text.delete("1.0", "end")
@@ -422,7 +304,7 @@ class LibramApp:
             )
             self.text.edit_reset()
             self.text.edit_modified(False)
-            self.text.config(state="disabled", background=PANEL, foreground=MUTED)
+            self.text.config(state="disabled", background="#f0f0f0")
 
     def _update_title(self):
         if self.note_id is None:
@@ -457,7 +339,7 @@ class LibramApp:
     def _ask_string(self, title, prompt, initial=""):
         self._dialog_depth += 1
         try:
-            return StringDialog(self.root, title, prompt, initial).result
+            return simpledialog.askstring(title, prompt, initialvalue=initial, parent=self.root)
         finally:
             self._dialog_depth -= 1
             self._touch()
