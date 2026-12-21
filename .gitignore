@@ -11,3 +11,6 @@ dist/
 # Never commit notes, even encrypted ones
 notes/
 *.libram
+
+# Local design notes (not published)
+design/
