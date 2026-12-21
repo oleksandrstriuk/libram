@@ -53,21 +53,17 @@ def _autolock_minutes_from_env() -> float:
     except ValueError:
         return 5.0
 
-# Palette: high-contrast white and near-black (solid, technical), a dark sidebar and
-# status bar, and one clay accent borrowed from the logo's padlock.
-# Contrast ratios (WCAG): INK on BG 17:1, MUTED on BG 7.7:1, LIGHT on DARK 15:1,
-# SIDE_MUTED on DARK 8:1, INK on ACCENT 6.3:1.
-BG = "#ffffff"        # dialogs, editor
-PANEL = "#f1f1ee"     # secondary buttons, empty-editor panel
-DARK = "#1c1c1b"      # sidebar, status bar
-LIGHT = "#f4f4f1"     # text on DARK
-SIDE_MUTED = "#b4b4ad"
-INK = "#141413"
-MUTED = "#52524c"
-LINE = "#8d8d86"      # visible borders
-ACCENT = "#d97757"    # clay: selection, focus
-PRIMARY = "#141413"
-PRIMARY_HOVER = "#3a3a37"
+# Palette: plain white and near-black with hairline borders, no accent colour
+# (modelled on the Ollama docs). Contrast (WCAG): INK on BG 17:1, MUTED on BG 7.8:1.
+BG = "#ffffff"
+PANEL = "#f5f5f5"     # empty-editor panel, hover
+INK = "#171717"
+MUTED = "#525252"
+LINE = "#e5e5e5"      # hairlines: dividers, editor border
+FIELD = "#bdbdbd"     # borders of inputs and buttons
+SELECT = "#ebebeb"    # selected row, text selection
+PRIMARY = "#171717"
+PRIMARY_HOVER = "#404040"
 PRIMARY_DOWN = "#000000"
 DANGER = "#b3261e"
 
@@ -103,39 +99,36 @@ def apply_theme(root: tk.Misc) -> None:
     st.configure("Heading.TLabel", font=(SANS, 14), foreground=INK)
     st.configure("Muted.TLabel", foreground=MUTED, font=(SANS, 10))
     st.configure("Danger.TLabel", foreground=DANGER)
-    st.configure("Side.TFrame", background=DARK)
-    st.configure("Side.TLabel", background=DARK, foreground=LIGHT, font=(SANS, 14))
-    st.configure("SideMuted.TLabel", background=DARK, foreground=SIDE_MUTED, font=(SANS, 10))
-    st.configure("Status.TLabel", background=DARK, foreground=SIDE_MUTED, font=(SANS, 10))
-    st.configure("TButton", background=PANEL, foreground=INK, bordercolor=LINE,
-                 lightcolor=PANEL, darkcolor=PANEL, padding=(18, 7), relief="flat")
-    st.map("TButton", background=[("active", "#e2e2de"), ("pressed", "#d4d4cf")],
-           bordercolor=[("focus", ACCENT)], lightcolor=[("active", "#e2e2de")],
-           darkcolor=[("active", "#e2e2de")])
+    st.configure("Status.TLabel", foreground=MUTED, font=(SANS, 10))
+    st.configure("TButton", background=BG, foreground=INK, bordercolor=FIELD,
+                 lightcolor=BG, darkcolor=BG, padding=(18, 7), relief="solid", borderwidth=1)
+    st.map("TButton", background=[("active", PANEL), ("pressed", SELECT)],
+           lightcolor=[("active", PANEL), ("pressed", SELECT)],
+           darkcolor=[("active", PANEL), ("pressed", SELECT)],
+           bordercolor=[("focus", INK)])
     st.configure("Accent.TButton", background=PRIMARY, foreground="#ffffff", bordercolor=PRIMARY,
                  lightcolor=PRIMARY, darkcolor=PRIMARY)
     st.map("Accent.TButton", background=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
-           bordercolor=[("focus", ACCENT), ("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
+           bordercolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
            lightcolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
            darkcolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)])
-    st.configure("TEntry", fieldbackground=BG, foreground=INK, bordercolor=LINE,
-                 lightcolor=LINE, darkcolor=LINE, insertcolor=INK, padding=6)
-    st.map("TEntry", bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)],
-           darkcolor=[("focus", ACCENT)])
+    st.configure("TEntry", fieldbackground=BG, foreground=INK, bordercolor=FIELD,
+                 lightcolor=FIELD, darkcolor=FIELD, insertcolor=INK, padding=6)
+    st.map("TEntry", bordercolor=[("focus", INK)], lightcolor=[("focus", INK)],
+           darkcolor=[("focus", INK)])
     st.configure("TPanedwindow", background=BG)
     st.configure("Sash", sashthickness=1, background=LINE)
-    st.configure("Vertical.TScrollbar", background=LINE, troughcolor=PANEL, bordercolor=PANEL,
-                 lightcolor=LINE, darkcolor=LINE, arrowcolor=INK, relief="flat")
-    st.map("Vertical.TScrollbar", background=[("active", MUTED)])
-    # Classic tk widgets (menus stay native on Windows). Default = light list in dialogs;
-    # the sidebar overrides these with the dark variant.
+    st.configure("Vertical.TScrollbar", background=LINE, troughcolor=BG, bordercolor=BG,
+                 lightcolor=LINE, darkcolor=LINE, arrowcolor=MUTED, relief="flat")
+    st.map("Vertical.TScrollbar", background=[("active", FIELD)])
+    # Classic tk widgets (menus stay native on Windows).
     root.option_add("*Listbox.background", BG)
     root.option_add("*Listbox.foreground", INK)
-    root.option_add("*Listbox.selectBackground", ACCENT)
+    root.option_add("*Listbox.selectBackground", SELECT)
     root.option_add("*Listbox.selectForeground", INK)
     root.option_add("*Listbox.highlightThickness", 1)
     root.option_add("*Listbox.highlightBackground", LINE)
-    root.option_add("*Listbox.highlightColor", ACCENT)
+    root.option_add("*Listbox.highlightColor", INK)
     root.option_add("*Listbox.borderWidth", 0)
     root.option_add("*Listbox.relief", "flat")
     root.option_add("*Listbox.font", (SANS, 11))
@@ -366,17 +359,15 @@ class LibramApp:
         # Packed first so a tall editor can never push the status bar off-screen.
         self.status = ttk.Label(self.root, text="", anchor="w", padding=(16, 6), style="Status.TLabel")
         self.status.pack(fill="x", side="bottom")
+        tk.Frame(self.root, height=1, background=LINE).pack(fill="x", side="bottom")
 
         paned = ttk.PanedWindow(self.root, orient="horizontal")
         paned.pack(fill="both", expand=True)
 
-        left = ttk.Frame(paned, padding=(16, 16, 12, 12), style="Side.TFrame")
-        ttk.Label(left, text="Notes", style="Side.TLabel").pack(anchor="w")
-        ttk.Label(left, text="Titles are not encrypted", style="SideMuted.TLabel").pack(anchor="w", pady=(0, 10))
-        self.listbox = tk.Listbox(
-            left, width=22, activestyle="none", exportselection=False, background=DARK,
-            foreground=LIGHT, selectbackground=ACCENT, selectforeground=INK, highlightthickness=0,
-        )
+        left = ttk.Frame(paned, padding=(16, 16, 12, 12))
+        ttk.Label(left, text="Notes", style="Heading.TLabel").pack(anchor="w")
+        ttk.Label(left, text="Titles are not encrypted", style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
+        self.listbox = tk.Listbox(left, width=22, activestyle="none", exportselection=False, highlightthickness=0)
         self.listbox.pack(fill="both", expand=True)
         self.listbox.bind("<Double-Button-1>", lambda e: self.open_selected())
         self.listbox.bind("<Return>", lambda e: self.open_selected())
@@ -386,9 +377,9 @@ class LibramApp:
         editor_font = (MONO, 12 if MONO == "Ubuntu Mono" else 11)
         self.text = tk.Text(
             right, wrap="word", undo=True, font=editor_font, background=BG, foreground=INK,
-            insertbackground=INK, selectbackground=ACCENT, selectforeground=INK,
+            insertbackground=INK, selectbackground=SELECT, selectforeground=INK,
             relief="flat", borderwidth=0, highlightthickness=1, highlightbackground=LINE,
-            highlightcolor=ACCENT, padx=16, pady=14, spacing2=3, height=10, width=40,
+            highlightcolor=INK, padx=16, pady=14, spacing2=3, height=10, width=40,
         )
         sb = ttk.Scrollbar(right, orient="vertical", command=self.text.yview)
         self.text.config(yscrollcommand=sb.set)
