@@ -53,19 +53,20 @@ def _autolock_minutes_from_env() -> float:
     except ValueError:
         return 5.0
 
-# Palette modelled on Anthropic's docs/website: warm ivory paper, near-black ink,
-# a single clay accent, and muted greys. Kept deliberately small.
-BG = "#faf9f5"        # page
-SURFACE = "#f0eee6"   # sidebar, disabled editor
-EDITOR = "#ffffff"
-INK = "#141413"
-MUTED = "#6b6a63"
-LINE = "#d6d3c8"
-ACCENT = "#d97757"
-ACCENT_HOVER = "#c6613f"
-ACCENT_DOWN = "#b0532f"
-DANGER = "#b53d2a"
-SERIF = "Georgia" if sys.platform in ("win32", "darwin") else "DejaVu Serif"
+# Palette taken from the pi.dev UI: neutral light-grey page, charcoal ink, sage-green
+# panels and periwinkle hairlines. Standard Windows 10 fonts (Segoe UI / Consolas).
+BG = "#efeeee"        # page
+SURFACE = "#dee9e1"   # sidebar, secondary buttons, empty editor (sage)
+EDITOR = "#fcfcfc"
+INK = "#3b3f41"
+MUTED = "#797e80"
+LINE = "#c9cacb"      # neutral hairline
+ACCENT = "#a2b7e0"    # periwinkle: focus rings, separators
+SELECT = "#c0cbc6"    # selection / hover
+PRIMARY = "#3b3f41"
+PRIMARY_HOVER = "#565b5e"
+PRIMARY_DOWN = "#2a2d2f"
+DANGER = "#b5483a"
 SANS = "Segoe UI" if sys.platform == "win32" else ("Helvetica Neue" if sys.platform == "darwin" else "DejaVu Sans")
 
 
@@ -81,20 +82,20 @@ def apply_theme(root: tk.Misc) -> None:
                  lightcolor=BG, darkcolor=BG, focuscolor=BG, troughcolor=BG)
     st.configure("TFrame", background=BG)
     st.configure("TLabel", background=BG, foreground=INK)
-    st.configure("Heading.TLabel", font=(SERIF, 13), foreground=INK)
+    st.configure("Heading.TLabel", font=(SANS, 12, "bold"), foreground=INK)
     st.configure("Muted.TLabel", foreground=MUTED, font=(SANS, 9))
     st.configure("Danger.TLabel", foreground=DANGER)
-    st.configure("Status.TLabel", background=SURFACE, foreground=MUTED, font=(SANS, 9))
+    st.configure("Status.TLabel", background=BG, foreground=MUTED, font=(SANS, 9))
     st.configure("TButton", background=SURFACE, foreground=INK, bordercolor=LINE,
                  lightcolor=SURFACE, darkcolor=SURFACE, padding=(16, 6), relief="flat")
-    st.map("TButton", background=[("active", LINE), ("pressed", LINE)],
+    st.map("TButton", background=[("active", SELECT), ("pressed", SELECT)],
            bordercolor=[("focus", ACCENT)])
-    st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff", bordercolor=ACCENT,
-                 lightcolor=ACCENT, darkcolor=ACCENT)
-    st.map("Accent.TButton", background=[("pressed", ACCENT_DOWN), ("active", ACCENT_HOVER)],
-           bordercolor=[("pressed", ACCENT_DOWN), ("active", ACCENT_HOVER)],
-           lightcolor=[("pressed", ACCENT_DOWN), ("active", ACCENT_HOVER)],
-           darkcolor=[("pressed", ACCENT_DOWN), ("active", ACCENT_HOVER)])
+    st.configure("Accent.TButton", background=PRIMARY, foreground=EDITOR, bordercolor=PRIMARY,
+                 lightcolor=PRIMARY, darkcolor=PRIMARY)
+    st.map("Accent.TButton", background=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
+           bordercolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
+           lightcolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)],
+           darkcolor=[("pressed", PRIMARY_DOWN), ("active", PRIMARY_HOVER)])
     st.configure("TEntry", fieldbackground=EDITOR, foreground=INK, bordercolor=LINE,
                  lightcolor=LINE, darkcolor=LINE, insertcolor=INK, padding=5)
     st.map("TEntry", bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)],
@@ -107,8 +108,8 @@ def apply_theme(root: tk.Misc) -> None:
     # Classic tk widgets (menus stay native on Windows).
     root.option_add("*Listbox.background", SURFACE)
     root.option_add("*Listbox.foreground", INK)
-    root.option_add("*Listbox.selectBackground", ACCENT)
-    root.option_add("*Listbox.selectForeground", "#ffffff")
+    root.option_add("*Listbox.selectBackground", SELECT)
+    root.option_add("*Listbox.selectForeground", INK)
     root.option_add("*Listbox.highlightThickness", 0)
     root.option_add("*Listbox.borderWidth", 0)
     root.option_add("*Listbox.relief", "flat")
@@ -357,7 +358,7 @@ class LibramApp:
             editor_font.configure(size=11)
         self.text = tk.Text(
             right, wrap="word", undo=True, font=editor_font, background=EDITOR, foreground=INK,
-            insertbackground=INK, selectbackground=ACCENT, selectforeground="#ffffff",
+            insertbackground=INK, selectbackground=SELECT, selectforeground=INK,
             relief="flat", borderwidth=0, highlightthickness=1, highlightbackground=LINE,
             highlightcolor=ACCENT, padx=14, pady=12, spacing2=3,
         )
@@ -370,6 +371,7 @@ class LibramApp:
 
         self.status = ttk.Label(self.root, text="", anchor="w", padding=(16, 5), style="Status.TLabel")
         self.status.pack(fill="x", side="bottom")
+        tk.Frame(self.root, height=1, background=ACCENT).pack(fill="x", side="bottom")
 
     def _bind_shortcuts(self):
         shortcuts = {
