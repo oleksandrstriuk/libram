@@ -153,27 +153,21 @@ folder error.
 
 ## Cryptography
 
-- **KDF:** Argon2id from `cryptography`. Defaults: 64 MiB memory, 3 iterations,
-  4 lanes, a 16-byte random salt per note and a 32-byte key. The parameters are
-  stored in each file, so they can be raised later without breaking old notes.
-  Passwords are Unicode-NFC-normalized before hashing.
-- **Cipher:** AES-256-GCM with a fresh random 96-bit nonce on every save.
-- **Associated data:** the whole header (including the title) is authenticated.
-  Changing any byte, whether in the title, salt, KDF parameters, nonce or
-  ciphertext, makes decryption fail.
-- A failed GCM tag check is reported as *"Wrong password, or the note file is
-  corrupted or was modified"*. AES-GCM checks the tag before releasing any
-  plaintext, so partial content is never shown.
-- **Changing a password** generates a new salt and key, and the note is
-  re-encrypted with a new nonce.
-- When reading a file, KDF parameters are bounds-checked (≤ 1 GiB memory,
-  ≤ 20 iterations, ≤ 16 lanes). A malicious file therefore can't make the app
-  hang or exhaust memory.
+- **Key derivation:** Argon2id (64 MiB, 3 iterations, 4 lanes) with a random
+  16-byte salt per note, giving a 32-byte key. The parameters are stored in each
+  file, so they can be raised later. Passwords are Unicode-NFC-normalized first.
+- **Encryption:** AES-256-GCM with a fresh random 96-bit nonce on every save.
+  The whole header, title included, is authenticated, so changing any byte makes
+  decryption fail with "Wrong password, or the note file is corrupted or was
+  modified". No partial plaintext is ever shown.
+- **Changing a password** creates a new salt and key and re-encrypts the note.
+- **Hostile files:** KDF parameters are bounds-checked on read (at most 1 GiB,
+  20 iterations, 16 lanes), so a crafted file can't hang or exhaust the app.
 
 ## File format
 
-Each note is a separate file, `<16 random hex chars>.libram`. The file name is
-random, so it reveals nothing about the title. All integers are big-endian.
+One file per note, `<16 random hex chars>.libram`. The name reveals nothing about
+the title. Integers are big-endian.
 
 ```
 offset  size  field
@@ -192,57 +186,33 @@ offset  size  field
 50+n    ...   AES-256-GCM ciphertext of the UTF-8 note body, followed by the 16-byte tag
 ```
 
-### Design choice: titles are stored in plaintext
-
-Each note has its own password, so an encrypted title could only be shown
-after that note's password was entered. That defeats the purpose of a note
-list. Titles are therefore **stored unencrypted but authenticated**: anyone who
-can read the files can see the titles, but nobody can change them without
-breaking decryption. Don't put secrets in titles. The UI says so wherever a
-title is entered.
+Titles are stored **unencrypted but authenticated**: each note has its own
+password, so an encrypted title couldn't be listed without opening the note.
+Anyone with the files can read titles but can't change them without breaking
+decryption. Don't put secrets in titles.
 
 ## Threat model
 
-**Libram protects against:**
+**Protects against:**
 
-- Someone who gets the note files (stolen laptop or disk, backups, cloud-synced
-  folder, a shared machine) but doesn't know the passwords. Each note is
-  protected by its own password, and Argon2id makes guessing expensive.
-- Tampering with or corruption of note files. This is detected and reported;
-  modified content is never shown.
-- Plaintext leaking to disk *from the app*. Note text and passwords are never
-  written to disk, logs or temp files. Saves go through a temporary file in the
-  notes folder that only ever contains ciphertext, then an atomic rename.
-- A note left open on an unattended screen. Auto-lock closes it after N
-  minutes, and the editor buffer, its undo history and the key are dropped.
+- Someone who gets the note files (stolen disk, backups, a synced folder) but
+  not the passwords.
+- Tampering or corruption. It is detected, and modified content is never shown.
+- Plaintext written to disk by the app. Notes and passwords never reach disk,
+  logs or temp files.
+- A note left open on an unattended screen. Auto-lock drops it from memory.
 
-**Libram does NOT protect against:**
+**Does not protect against:**
 
-- **Keyloggers, screen recorders or malware** running as your user (or as an
-  administrator). They can capture passwords as you type them and read notes
-  while they are open.
-- **Memory forensics** on a running machine: cold-boot attacks, debuggers, or
-  reading the process's memory. Decrypted text and the derived key are in RAM
-  while a note is open. Python strings are immutable and can't be securely
-  zeroed, so "clearing" means dropping every reference and running the garbage
-  collector. Copies may remain in freed memory until they are overwritten.
-- **Swap, hibernation files and crash dumps.** The operating system may write
-  process memory to disk. Use full-disk encryption to cover this.
-- **The clipboard.** Anything you copy out of a note is visible to other apps
-  and to any clipboard history manager.
-- **Weak passwords.** Argon2id slows guessing down but cannot save a password
-  like `password1`.
-- **Metadata:** titles, the number of notes, approximate note sizes and file
-  modification times are all visible.
-- **Deletion or rollback.** Anyone with write access to the folder can delete a
-  note or replace it with an older valid version of the same note.
-- **Forgotten passwords.** There is no recovery, by design.
-- **Copies of the portable folder.** Anyone who copies the `Libram` folder
-  gets the encrypted notes and their plaintext titles. The notes are still
-  protected by their passwords.
-- **Windows' own records.** The app writes nothing outside its folder, but
-  Windows notes that an exe ran (Prefetch, recently-used program lists), just as
-  it does for every program.
+- Malware, keyloggers, or anyone who can read memory while a note is open.
+  Python can't securely wipe memory.
+- Swap, hibernation files, crash dumps and the clipboard. Use full-disk
+  encryption for the first three.
+- Weak passwords, or forgotten ones. There is no recovery.
+- Visible metadata: titles, note count and sizes, modification times, and
+  Windows recording that the exe ran.
+- Deletion, or rollback to an older valid copy, by anyone who can write to the
+  folder.
 
 ## Out of scope
 
